@@ -3,6 +3,7 @@ mod diag;
 mod frame;
 mod lint;
 mod parse;
+mod quality;
 
 use std::io::IsTerminal;
 use std::process;
