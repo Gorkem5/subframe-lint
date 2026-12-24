@@ -99,6 +99,33 @@ fn json_output() {
 }
 
 #[test]
+fn json_windows_paths() {
+    let out = bin()
+        .args(["--format", "json"])
+        .arg(example("windows-export.csv"))
+        .output()
+        .unwrap();
+    let s = String::from_utf8_lossy(&out.stdout);
+    assert!(s.contains("D:\\\\Astro\\\\NGC7000\\\\Lights\\\\Ha_180s_0002.fits"), "{}", s);
+    // every backslash in the output has to be part of a valid escape
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' {
+            assert!(
+                matches!(b[i + 1], b'"' | b'\\' | b'n' | b'r' | b't' | b'u' | b'/'),
+                "bad escape at {}: {}",
+                i,
+                &s[i.saturating_sub(10)..(i + 10).min(s.len())]
+            );
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+}
+
+#[test]
 fn list_rules() {
     let out = bin().arg("--list-rules").output().unwrap();
     let s = String::from_utf8_lossy(&out.stdout);
