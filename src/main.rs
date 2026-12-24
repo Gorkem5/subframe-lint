@@ -70,6 +70,9 @@ fn parse_args() -> Args {
                 if !config::is_known_rule(&r) {
                     die(&format!("unknown rule `{}` (try --list-rules)", r));
                 }
+                if r.eq_ignore_ascii_case("E001") || r.eq_ignore_ascii_case("parse-error") {
+                    die("parse errors can't be allowed, fix the csv");
+                }
                 a.allow.push(r);
             }
             "--deny-warnings" => a.deny_warnings = true,
