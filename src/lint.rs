@@ -14,6 +14,8 @@ pub struct Limits {
     /// fractions of full scale (65535)
     pub flat_adu_min: f64,
     pub flat_adu_max: f64,
+    /// ADU at saturation, 65535 for 16-bit scaled data
+    pub adu_full_scale: f64,
 }
 
 impl Default for Limits {
@@ -26,6 +28,7 @@ impl Default for Limits {
             flat_rot_tol: 2.0,
             flat_adu_min: 0.20,
             flat_adu_max: 0.70,
+            adu_full_scale: 65535.0,
         }
     }
 }

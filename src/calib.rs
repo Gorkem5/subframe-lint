@@ -185,7 +185,7 @@ pub fn check_flats(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
             let mut have: Vec<String> = Vec::new();
             for f in &flats {
                 let l = filter_label(&f.filter);
-                if !have.contains(&l) {
+                if !have.iter().any(|h| h.eq_ignore_ascii_case(&l)) {
                     have.push(l);
                 }
             }
@@ -240,7 +240,7 @@ pub fn check_flats(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
         let adus: Vec<f64> = fs.iter().filter_map(|f| f.adu).collect();
         if !adus.is_empty() {
             let m = median(&adus);
-            let frac = m / 65535.0;
+            let frac = m / lim.adu_full_scale;
             if frac < lim.flat_adu_min || frac > lim.flat_adu_max {
                 let mut d = warn(
                     "W203",
@@ -267,40 +267,56 @@ pub fn check_bias(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
     let flats = frames_of(session, FrameType::Flat);
     let bias = frames_of(session, FrameType::Bias);
     let dflats = frames_of(session, FrameType::DarkFlat);
-    if flats.is_empty() {
-        return;
+
+    // every flat setup (gain/offset/bin) wants bias or dark flats with the same settings
+    let mut setups: Vec<(i32, i32, u8)> = Vec::new();
+    for f in &flats {
+        let k = (f.gain, f.offset, f.bin);
+        if !setups.contains(&k) {
+            setups.push(k);
+        }
     }
 
-    // every flat setup wants either bias or dark flats with the same gain/offset/bin
-    let first = flats[0];
-    let has_bias = bias
-        .iter()
-        .any(|b| b.gain == first.gain && b.offset == first.offset && b.bin == first.bin);
-    let has_df = dflats.iter().any(|d| {
-        d.gain == first.gain && d.offset == first.offset && d.bin == first.bin && same_exp(d.exp, first.exp)
-    });
-    if !has_bias && !has_df {
-        let mut d = warn(
-            "W205",
-            "no-flat-calibration",
-            first,
-            "file",
-            format!("nothing to calibrate the flats with at gain {} offset {}", first.gain, first.offset),
-        );
-        d.label = "first flat".to_string();
-        d.notes.push("no bias, and no dark flats at the same exposure".to_string());
-        d.help = Some(format!("shoot ~{} bias frames (shortest exposure) or dark flats", lim.min_bias));
-        out.push(d);
-    } else if has_bias && !has_df && bias.len() < lim.min_bias {
-        let mut d = warn(
-            "W206",
-            "few-bias",
-            bias[0],
-            "file",
-            format!("only {} bias frames ({} wanted)", bias.len(), lim.min_bias),
-        );
-        d.label = "first bias".to_string();
-        out.push(d);
+    for (gain, offset, bin) in setups {
+        let fs: Vec<&&Frame> = flats
+            .iter()
+            .filter(|f| (f.gain, f.offset, f.bin) == (gain, offset, bin))
+            .collect();
+        let first = fs[0];
+        let bs: Vec<&&Frame> = bias
+            .iter()
+            .filter(|b| (b.gain, b.offset, b.bin) == (gain, offset, bin))
+            .collect();
+        // dark flats have to cover every flat exposure in this setup
+        let has_df = fs.iter().all(|f| {
+            dflats
+                .iter()
+                .any(|d| (d.gain, d.offset, d.bin) == (gain, offset, bin) && same_exp(d.exp, f.exp))
+        });
+
+        if bs.is_empty() && !has_df {
+            let mut d = warn(
+                "W205",
+                "no-flat-calibration",
+                first,
+                "file",
+                format!("nothing to calibrate the flats with at gain {} offset {}", gain, offset),
+            );
+            d.label = "first flat".to_string();
+            d.notes.push("no bias, and no dark flats at the same exposure".to_string());
+            d.help = Some(format!("shoot ~{} bias frames (shortest exposure) or dark flats", lim.min_bias));
+            out.push(d);
+        } else if !bs.is_empty() && !has_df && bs.len() < lim.min_bias {
+            let mut d = warn(
+                "W206",
+                "few-bias",
+                bs[0],
+                "file",
+                format!("only {} bias frames at gain {} offset {} ({} wanted)", bs.len(), gain, offset, lim.min_bias),
+            );
+            d.label = "first bias".to_string();
+            out.push(d);
+        }
     }
 }
 
@@ -449,6 +465,16 @@ mod tests {
         assert!(run_bias(&ok).is_empty());
         let df = flats + &rows("darkflat", 20, "", 3.0, 120, 40, -10.0, 1);
         assert!(run_bias(&df).is_empty());
+    }
+
+    #[test]
+    fn every_flat_setup_is_checked() {
+        let body = rows("flat", 20, "L", 1.0, 100, 30, -10.0, 1)
+            + &rows("flat", 20, "Ha", 3.0, 120, 40, -10.0, 1)
+            + &rows("bias", 30, "", 0.0, 100, 30, -10.0, 1);
+        let d = run_bias(&body);
+        assert_eq!(d.len(), 1);
+        assert!(d[0].message.contains("gain 120"));
     }
 
     #[test]
