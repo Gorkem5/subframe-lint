@@ -100,7 +100,9 @@ pub fn render(d: &Diagnostic, session: &Session, st: &Style) -> String {
 
     out.push_str(&format!("{}{} {}:{}:{}\n", pad, st.blue("-->"), session.path, d.line, lead + 1));
     out.push_str(&format!("{} {}\n", pad, st.blue("|")));
-    out.push_str(&format!("{} {} {}\n", st.blue(&num), st.blue("|"), src));
+    // tabs would throw the carets off, show them as one space
+    let shown = src.replace('\t', " ");
+    out.push_str(&format!("{} {} {}\n", st.blue(&num), st.blue("|"), shown));
     let carets = format!("{}{}", " ".repeat(lead), "^".repeat(width));
     let label = if d.label.is_empty() { String::new() } else { format!(" {}", d.label) };
     out.push_str(&format!(
@@ -177,6 +179,20 @@ mod tests {
         assert!(out.contains("^^^^^^ this one"));
         assert!(out.contains("= note: first"));
         assert!(out.contains("= help: try again"));
+    }
+
+    #[test]
+    fn carets_with_multibyte_chars() {
+        let s = parse_session("run.csv", "file,type,exp,gain\nråw/ø°.fits,light,xx,100\n");
+        let d = Diagnostic::from_parse_error(&s.errors[0]);
+        let out = render(&d, &s, &Style { color: false });
+        let lines: Vec<&str> = out.lines().collect();
+        // the caret line must start under the "xx"
+        let src_line = lines[3];
+        let caret_line = lines[4];
+        let xx_at = src_line.chars().position(|c| c == 'x').unwrap();
+        let caret_at = caret_line.chars().position(|c| c == '^').unwrap();
+        assert_eq!(xx_at, caret_at);
     }
 
     #[test]
