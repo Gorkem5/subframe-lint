@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::diag::Diagnostic;
 use crate::frame::{Frame, FrameType};
-use crate::lint::{error, frames_of, median, warn, Limits};
+use crate::lint::{Limits, error, frames_of, median, warn};
 use crate::parse::Session;
 
 /// groups lights by filter, and by target too when the list has more than one target
@@ -20,13 +20,25 @@ fn by_filter<'a>(lights: &[&'a Frame]) -> Vec<(String, Vec<&'a Frame>)> {
     let mut groups: Vec<(String, Vec<&Frame>)> = Vec::new();
     let mut keys: Vec<(String, String)> = Vec::new();
     for l in lights {
-        let tkey = if multi { l.target.to_ascii_lowercase() } else { String::new() };
+        let tkey = if multi {
+            l.target.to_ascii_lowercase()
+        } else {
+            String::new()
+        };
         let fkey = l.filter.to_ascii_lowercase();
         match keys.iter().position(|(t, f)| *t == tkey && *f == fkey) {
             Some(i) => groups[i].1.push(l),
             None => {
                 let name = if multi {
-                    format!("{} on {}", label(&l.filter), if l.target.is_empty() { "(no target)" } else { &l.target })
+                    format!(
+                        "{} on {}",
+                        label(&l.filter),
+                        if l.target.is_empty() {
+                            "(no target)"
+                        } else {
+                            &l.target
+                        }
+                    )
                 } else {
                     l.filter.clone()
                 };
@@ -41,7 +53,11 @@ fn by_filter<'a>(lights: &[&'a Frame]) -> Vec<(String, Vec<&'a Frame>)> {
 /// split frames into nights: a new night starts when there is a gap bigger than new_night_gap.
 /// frames without a timestamp all end up together in the last bucket
 fn nights<'a>(frames: &[&'a Frame], lim: &Limits) -> Vec<Vec<&'a Frame>> {
-    let mut timed: Vec<&Frame> = frames.iter().copied().filter(|f| f.time.is_some()).collect();
+    let mut timed: Vec<&Frame> = frames
+        .iter()
+        .copied()
+        .filter(|f| f.time.is_some())
+        .collect();
     timed.sort_by_key(|f| f.time.unwrap());
     let mut out: Vec<Vec<&Frame>> = Vec::new();
     let mut last_end = 0.0;
@@ -53,7 +69,11 @@ fn nights<'a>(frames: &[&'a Frame], lim: &Limits) -> Vec<Vec<&'a Frame>> {
         }
         last_end = t + f.exp;
     }
-    let untimed: Vec<&Frame> = frames.iter().copied().filter(|f| f.time.is_none()).collect();
+    let untimed: Vec<&Frame> = frames
+        .iter()
+        .copied()
+        .filter(|f| f.time.is_none())
+        .collect();
     if !untimed.is_empty() {
         out.push(untimed);
     }
@@ -91,10 +111,17 @@ fn check_count(filter: &str, frames: &[&Frame], lim: &Limits, out: &mut Vec<Diag
             "few-lights",
             frames[0],
             "file",
-            format!("only {} light frames for filter {}", frames.len(), label(filter)),
+            format!(
+                "only {} light frames for filter {}",
+                frames.len(),
+                label(filter)
+            ),
         );
         d.label = "first one".to_string();
-        d.notes.push(format!("stacking rejection works better with at least {} subs", lim.min_lights));
+        d.notes.push(format!(
+            "stacking rejection works better with at least {} subs",
+            lim.min_lights
+        ));
         out.push(d);
     }
 }
@@ -113,7 +140,10 @@ fn check_mixed_settings(filter: &str, frames: &[&Frame], out: &mut Vec<Diagnosti
     best.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     let (gain, offset) = *best[0].0;
 
-    let odd: Vec<&&Frame> = frames.iter().filter(|f| (f.gain, f.offset) != (gain, offset)).collect();
+    let odd: Vec<&&Frame> = frames
+        .iter()
+        .filter(|f| (f.gain, f.offset) != (gain, offset))
+        .collect();
     let mut d = error(
         "E305",
         "mixed-gain",
@@ -128,14 +158,20 @@ fn check_mixed_settings(filter: &str, frames: &[&Frame], out: &mut Vec<Diagnosti
         ),
     );
     d.label = format!("gain {} offset {}", odd[0].gain, odd[0].offset);
-    d.notes.push("subs with different gain have different read noise and can't share one master dark".to_string());
+    d.notes.push(
+        "subs with different gain have different read noise and can't share one master dark"
+            .to_string(),
+    );
     d.help = Some("stack them separately or drop them".to_string());
     out.push(d);
 }
 
 fn check_outliers(filter: &str, frames: &[&Frame], lim: &Limits, out: &mut Vec<Diagnostic>) {
     let hfrs: Vec<f64> = frames.iter().filter_map(|f| f.hfr).collect();
-    let stars: Vec<f64> = frames.iter().filter_map(|f| f.stars.map(|s| s as f64)).collect();
+    let stars: Vec<f64> = frames
+        .iter()
+        .filter_map(|f| f.stars.map(|s| s as f64))
+        .collect();
     // not enough data to know what normal is
     if hfrs.len() < 5 && stars.len() < 5 {
         return;
@@ -187,12 +223,18 @@ fn check_temp_spread(filter: &str, frames: &[&Frame], lim: &Limits, out: &mut Ve
         }
     }
     for (_, group) in by_exp {
-        let temps: Vec<(f64, &&Frame)> = group.iter().filter_map(|f| f.temp.map(|t| (t, *f))).collect();
+        let temps: Vec<(f64, &&Frame)> = group
+            .iter()
+            .filter_map(|f| f.temp.map(|t| (t, *f)))
+            .collect();
         if temps.len() < 2 {
             continue;
         }
         let lo = temps.iter().map(|t| t.0).fold(f64::MAX, f64::min);
-        let hi_f = temps.iter().max_by(|a, b| a.0.partial_cmp(&b.0).unwrap()).unwrap();
+        let hi_f = temps
+            .iter()
+            .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap())
+            .unwrap();
         let spread = hi_f.0 - lo;
         if spread > lim.temp_spread {
             let mut d = warn(
@@ -208,7 +250,10 @@ fn check_temp_spread(filter: &str, frames: &[&Frame], lim: &Limits, out: &mut Ve
                 ),
             );
             d.label = format!("warmest sub, {:.1}°C", hi_f.0);
-            d.notes.push(format!("coldest sub is at {:.1}°C, one master dark can't fit both ends", lo));
+            d.notes.push(format!(
+                "coldest sub is at {:.1}°C, one master dark can't fit both ends",
+                lo
+            ));
             d.help = Some("check the cooler is keeping the setpoint (on warm nights the delta-T limit gets hit)".to_string());
             out.push(d);
         }
@@ -245,7 +290,11 @@ fn check_gaps(lights: &[&Frame], lim: &Limits, out: &mut Vec<Diagnostic>) {
                 format!("{} minute gap before this frame", (gap / 60.0).round()),
             );
             d.label = "previous light ended earlier".to_string();
-            d.notes.push(format!("frame on line {} ends {:.0} minutes before this one starts", a.line, gap / 60.0));
+            d.notes.push(format!(
+                "frame on line {} ends {:.0} minutes before this one starts",
+                a.line,
+                gap / 60.0
+            ));
             d.help = Some("clouds, a meridian flip or a guiding loss? subs after the gap may need different framing/rotation".to_string());
             out.push(d);
         }
@@ -266,7 +315,8 @@ fn check_duplicates(session: &Session, out: &mut Vec<Diagnostic>) {
                     format!("`{}` is listed twice", f.file),
                 );
                 d.label = format!("already on line {}", first);
-                d.help = Some("stacking the same frame twice biases the average towards it".to_string());
+                d.help =
+                    Some("stacking the same frame twice biases the average towards it".to_string());
                 out.push(d);
             }
             None => {
@@ -355,7 +405,11 @@ mod tests {
             ));
         }
         let d = run(&body);
-        assert!(d.iter().any(|d| d.code == "W302"), "{:?}", d.iter().map(|d| d.code).collect::<Vec<_>>());
+        assert!(
+            d.iter().any(|d| d.code == "W302"),
+            "{:?}",
+            d.iter().map(|d| d.code).collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -382,7 +436,10 @@ mod tests {
                 i * 5
             ));
         }
-        let s = parse_session("t.csv", &format!("{}{}", HDR.trim_end().to_string() + ",target\n", body));
+        let s = parse_session(
+            "t.csv",
+            &format!("{}{}", HDR.trim_end().to_string() + ",target\n", body),
+        );
         assert!(s.errors.is_empty(), "{:?}", s.errors);
         let mut out = Vec::new();
         check_lights(&s, &Limits::default(), &mut out);
@@ -415,7 +472,11 @@ mod tests {
         }
         // 20 lights, two nights, nothing wrong with either of them on its own
         let d = run(&body);
-        assert!(d.is_empty(), "{:?}", d.iter().map(|d| d.code).collect::<Vec<_>>());
+        assert!(
+            d.is_empty(),
+            "{:?}",
+            d.iter().map(|d| d.code).collect::<Vec<_>>()
+        );
     }
 
     #[test]

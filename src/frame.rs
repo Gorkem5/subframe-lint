@@ -20,16 +20,6 @@ impl FrameType {
             _ => None,
         }
     }
-
-    pub fn name(&self) -> &'static str {
-        match self {
-            FrameType::Light => "light",
-            FrameType::Dark => "dark",
-            FrameType::Flat => "flat",
-            FrameType::Bias => "bias",
-            FrameType::DarkFlat => "darkflat",
-        }
-    }
 }
 
 #[derive(Debug, Clone)]

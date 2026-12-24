@@ -27,15 +27,26 @@ fn opt(s: &Option<String>) -> String {
 }
 
 pub fn render(diags: &[Diagnostic], session: &Session) -> String {
-    let errors = diags.iter().filter(|d| d.severity == Severity::Error).count();
+    let errors = diags
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .count();
     let mut out = String::new();
     out.push_str("{\n");
     out.push_str(&format!("  \"file\": {},\n", esc(&session.path)));
     out.push_str(&format!("  \"frames\": {},\n", session.frames.len()));
     out.push_str("  \"diagnostics\": [");
     for (i, d) in diags.iter().enumerate() {
-        let src = session.lines.get(d.line.wrapping_sub(1)).map(|s| s.as_str()).unwrap_or("");
-        let col = src.get(..d.col.min(src.len())).map(|s| s.chars().count()).unwrap_or(d.col) + 1;
+        let src = session
+            .lines
+            .get(d.line.wrapping_sub(1))
+            .map(|s| s.as_str())
+            .unwrap_or("");
+        let col = src
+            .get(..d.col.min(src.len()))
+            .map(|s| s.chars().count())
+            .unwrap_or(d.col)
+            + 1;
         let len = src
             .get(d.col.min(src.len())..(d.col + d.len).min(src.len()))
             .map(|s| s.chars().count())
@@ -46,10 +57,17 @@ pub fn render(diags: &[Diagnostic], session: &Session) -> String {
         out.push_str("\n    {");
         out.push_str(&format!("\"code\": {}, ", esc(d.code)));
         out.push_str(&format!("\"name\": {}, ", esc(d.name)));
-        let sev = if d.severity == Severity::Error { "error" } else { "warning" };
+        let sev = if d.severity == Severity::Error {
+            "error"
+        } else {
+            "warning"
+        };
         out.push_str(&format!("\"severity\": {}, ", esc(sev)));
         out.push_str(&format!("\"message\": {}, ", esc(&d.message)));
-        out.push_str(&format!("\"line\": {}, \"column\": {}, \"length\": {}, ", d.line, col, len));
+        out.push_str(&format!(
+            "\"line\": {}, \"column\": {}, \"length\": {}, ",
+            d.line, col, len
+        ));
         out.push_str(&format!("\"label\": {}, ", esc(&d.label)));
         let notes: Vec<String> = d.notes.iter().map(|n| esc(n)).collect();
         out.push_str(&format!("\"notes\": [{}], ", notes.join(", ")));

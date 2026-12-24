@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::frame::{parse_time, Frame, FrameType};
+use crate::frame::{Frame, FrameType, parse_time};
 
 #[derive(Debug, Clone)]
 pub struct ParseError {
@@ -137,11 +137,19 @@ fn parse_row(
 
     let mut err = |col: &str, msg: String| {
         let (c, l) = spans.get(col).copied().unwrap_or((0, line_len));
-        errs.push(ParseError { line, col: c, len: l, msg });
+        errs.push(ParseError {
+            line,
+            col: c,
+            len: l,
+            msg,
+        });
     };
 
     if fields.len() < cmap.len() {
-        err("file", format!("expected {} fields, found {}", cmap.len(), fields.len()));
+        err(
+            "file",
+            format!("expected {} fields, found {}", cmap.len(), fields.len()),
+        );
     }
 
     let kind = match FrameType::parse(get("type")) {

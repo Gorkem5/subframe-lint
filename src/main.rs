@@ -68,7 +68,9 @@ fn parse_args() -> Args {
                 println!("subframe-lint {}", env!("CARGO_PKG_VERSION"));
                 process::exit(0);
             }
-            "--config" => a.config = Some(it.next().unwrap_or_else(|| die("--config needs a file"))),
+            "--config" => {
+                a.config = Some(it.next().unwrap_or_else(|| die("--config needs a file")))
+            }
             "--allow" => {
                 let r = it.next().unwrap_or_else(|| die("--allow needs a rule"));
                 if !config::is_known_rule(&r) {
@@ -153,11 +155,16 @@ fn main() {
     cfg.allow.extend(args.allow.iter().cloned());
     cfg.deny_warnings |= args.deny_warnings;
 
-    let color = !args.no_color && std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+    let color =
+        !args.no_color && std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
     let st = Style { color };
 
     let session = parse::parse_session(&path, &text);
-    let mut diags: Vec<Diagnostic> = session.errors.iter().map(Diagnostic::from_parse_error).collect();
+    let mut diags: Vec<Diagnostic> = session
+        .errors
+        .iter()
+        .map(Diagnostic::from_parse_error)
+        .collect();
     diags.extend(lint::run(&session, &cfg.limits));
     diags.retain(|d| !cfg.is_allowed(d.code, d.name));
     diags.sort_by_key(|d| d.line);

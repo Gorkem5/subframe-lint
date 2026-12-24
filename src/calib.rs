@@ -1,6 +1,6 @@
 use crate::diag::Diagnostic;
 use crate::frame::{Frame, FrameType};
-use crate::lint::{error, frames_of, median, warn, Limits};
+use crate::lint::{Limits, error, frames_of, median, warn};
 use crate::parse::Session;
 
 fn same_exp(a: f64, b: f64) -> bool {
@@ -22,7 +22,13 @@ fn key(f: &Frame) -> Key {
 }
 
 fn describe(f: &Frame) -> String {
-    format!("{}, gain {}, offset {}, bin {}", fmt_exp(f.exp), f.gain, f.offset, f.bin)
+    format!(
+        "{}, gain {}, offset {}, bin {}",
+        fmt_exp(f.exp),
+        f.gain,
+        f.offset,
+        f.bin
+    )
 }
 
 pub fn check_darks(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
@@ -49,18 +55,26 @@ pub fn check_darks(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                 "missing-darks",
                 first,
                 "exp",
-                format!("no darks match {} light frames at {}", group.len(), describe(first)),
+                format!(
+                    "no darks match {} light frames at {}",
+                    group.len(),
+                    describe(first)
+                ),
             );
             d.label = format!("{} lights like this", group.len());
 
             // see if there are near misses so the message can say something useful
-            let same_exp_darks: Vec<&&Frame> = darks.iter().filter(|x| same_exp(x.exp, first.exp)).collect();
+            let same_exp_darks: Vec<&&Frame> = darks
+                .iter()
+                .filter(|x| same_exp(x.exp, first.exp))
+                .collect();
             let same_gain_darks: Vec<&&Frame> = darks
                 .iter()
                 .filter(|x| x.gain == first.gain && x.offset == first.offset && x.bin == first.bin)
                 .collect();
             if darks.is_empty() {
-                d.notes.push("there are no dark frames in the list at all".to_string());
+                d.notes
+                    .push("there are no dark frames in the list at all".to_string());
             } else if !same_gain_darks.is_empty() {
                 let mut exps: Vec<f64> = same_gain_darks.iter().map(|x| x.exp).collect();
                 exps.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -77,7 +91,9 @@ pub fn check_darks(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                 d.notes.push(format!(
                     "darks at {} exist, but with {} (line {})",
                     fmt_exp(first.exp),
-                    describe(x).replace(&fmt_exp(x.exp), "").trim_start_matches(", "),
+                    describe(x)
+                        .replace(&fmt_exp(x.exp), "")
+                        .trim_start_matches(", "),
                     x.line
                 ));
             }
@@ -103,10 +119,18 @@ pub fn check_darks(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                 "few-darks",
                 matching[0],
                 "file",
-                format!("only {} darks for {} ({} wanted)", matching.len(), describe(first), lim.min_darks),
+                format!(
+                    "only {} darks for {} ({} wanted)",
+                    matching.len(),
+                    describe(first),
+                    lim.min_darks
+                ),
             );
             d.label = "first of them".to_string();
-            d.help = Some("a master dark from a handful of frames adds its own noise to every light".to_string());
+            d.help = Some(
+                "a master dark from a handful of frames adds its own noise to every light"
+                    .to_string(),
+            );
             out.push(d);
         }
 
@@ -121,14 +145,20 @@ pub fn check_darks(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                     "dark-temp",
                     first,
                     "temp",
-                    format!("darks were taken at {:.1}°C but these lights at {:.1}°C", dm, lm),
+                    format!(
+                        "darks were taken at {:.1}°C but these lights at {:.1}°C",
+                        dm, lm
+                    ),
                 );
                 d.label = format!("median light temp {:.1}°C", lm);
                 d.notes.push(format!(
                     "dark current roughly doubles every 5-6°C, tolerance is {:.1}°C",
                     lim.dark_temp_tol
                 ));
-                d.help = Some(format!("reshoot the darks at {:.0}°C or set the cooler target to {:.0}°C", lm, dm));
+                d.help = Some(format!(
+                    "reshoot the darks at {:.0}°C or set the cooler target to {:.0}°C",
+                    lm, dm
+                ));
                 out.push(d);
             }
         }
@@ -141,11 +171,7 @@ fn same_filter(a: &str, b: &str) -> bool {
 
 fn angle_diff(a: f64, b: f64) -> f64 {
     let d = (a - b).abs() % 360.0;
-    if d > 180.0 {
-        360.0 - d
-    } else {
-        d
-    }
+    if d > 180.0 { 360.0 - d } else { d }
 }
 
 fn filter_label(f: &str) -> String {
@@ -169,8 +195,14 @@ pub fn check_flats(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
     }
 
     for filt in filters {
-        let ls: Vec<&&Frame> = lights.iter().filter(|l| same_filter(&l.filter, filt)).collect();
-        let fs: Vec<&&Frame> = flats.iter().filter(|f| same_filter(&f.filter, filt)).collect();
+        let ls: Vec<&&Frame> = lights
+            .iter()
+            .filter(|l| same_filter(&l.filter, filt))
+            .collect();
+        let fs: Vec<&&Frame> = flats
+            .iter()
+            .filter(|f| same_filter(&f.filter, filt))
+            .collect();
         let first = ls[0];
 
         if fs.is_empty() {
@@ -179,7 +211,11 @@ pub fn check_flats(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                 "missing-flats",
                 first,
                 "filter",
-                format!("no flats for filter {} ({} lights)", filter_label(filt), ls.len()),
+                format!(
+                    "no flats for filter {} ({} lights)",
+                    filter_label(filt),
+                    ls.len()
+                ),
             );
             d.label = "lights use this filter".to_string();
             let mut have: Vec<String> = Vec::new();
@@ -190,11 +226,16 @@ pub fn check_flats(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                 }
             }
             if flats.is_empty() {
-                d.notes.push("there are no flat frames in the list at all".to_string());
+                d.notes
+                    .push("there are no flat frames in the list at all".to_string());
             } else {
-                d.notes.push(format!("flats exist for: {}", have.join(", ")));
+                d.notes
+                    .push(format!("flats exist for: {}", have.join(", ")));
             }
-            d.help = Some("flats are per filter, dust and vignetting look different through every filter".to_string());
+            d.help = Some(
+                "flats are per filter, dust and vignetting look different through every filter"
+                    .to_string(),
+            );
             out.push(d);
             continue;
         }
@@ -205,7 +246,12 @@ pub fn check_flats(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                 "few-flats",
                 fs[0],
                 "file",
-                format!("only {} flats for filter {} ({} wanted)", fs.len(), filter_label(filt), lim.min_flats),
+                format!(
+                    "only {} flats for filter {} ({} wanted)",
+                    fs.len(),
+                    filter_label(filt),
+                    lim.min_flats
+                ),
             );
             d.label = "first of them".to_string();
             out.push(d);
@@ -247,14 +293,24 @@ pub fn check_flats(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                     "flat-level",
                     fs[0],
                     "adu",
-                    format!("flats for {} have a median level of {:.0} ADU ({:.0}% of full scale)", filter_label(filt), m, frac * 100.0),
+                    format!(
+                        "flats for {} have a median level of {:.0} ADU ({:.0}% of full scale)",
+                        filter_label(filt),
+                        m,
+                        frac * 100.0
+                    ),
                 );
                 d.label = "median of these flats".to_string();
                 if frac > lim.flat_adu_max {
-                    d.notes.push("bright flats start to leave the linear range of the sensor".to_string());
-                    d.help = Some("shorten the flat exposure or dim the panel, aim for 30-50%".to_string());
+                    d.notes.push(
+                        "bright flats start to leave the linear range of the sensor".to_string(),
+                    );
+                    d.help = Some(
+                        "shorten the flat exposure or dim the panel, aim for 30-50%".to_string(),
+                    );
                 } else {
-                    d.notes.push("dim flats are noisy and you need many more of them".to_string());
+                    d.notes
+                        .push("dim flats are noisy and you need many more of them".to_string());
                     d.help = Some("lengthen the flat exposure, aim for 30-50%".to_string());
                 }
                 out.push(d);
@@ -300,11 +356,18 @@ pub fn check_bias(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                 "no-flat-calibration",
                 first,
                 "file",
-                format!("nothing to calibrate the flats with at gain {} offset {}", gain, offset),
+                format!(
+                    "nothing to calibrate the flats with at gain {} offset {}",
+                    gain, offset
+                ),
             );
             d.label = "first flat".to_string();
-            d.notes.push("no bias, and no dark flats at the same exposure".to_string());
-            d.help = Some(format!("shoot ~{} bias frames (shortest exposure) or dark flats", lim.min_bias));
+            d.notes
+                .push("no bias, and no dark flats at the same exposure".to_string());
+            d.help = Some(format!(
+                "shoot ~{} bias frames (shortest exposure) or dark flats",
+                lim.min_bias
+            ));
             out.push(d);
         } else if !bs.is_empty() && !has_df && bs.len() < lim.min_bias {
             let mut d = warn(
@@ -312,7 +375,13 @@ pub fn check_bias(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                 "few-bias",
                 bs[0],
                 "file",
-                format!("only {} bias frames at gain {} offset {} ({} wanted)", bs.len(), gain, offset, lim.min_bias),
+                format!(
+                    "only {} bias frames at gain {} offset {} ({} wanted)",
+                    bs.len(),
+                    gain,
+                    offset,
+                    lim.min_bias
+                ),
             );
             d.label = "first bias".to_string();
             out.push(d);
@@ -334,13 +403,15 @@ mod tests {
 
     #[test]
     fn matching_darks_are_fine() {
-        let body = rows("light", 10, "Ha", 300.0, 120, 40, -10.0, 1) + &rows("dark", 20, "", 300.0, 120, 40, -10.0, 1);
+        let body = rows("light", 10, "Ha", 300.0, 120, 40, -10.0, 1)
+            + &rows("dark", 20, "", 300.0, 120, 40, -10.0, 1);
         assert!(run(&body).is_empty());
     }
 
     #[test]
     fn missing_darks() {
-        let body = rows("light", 8, "SII", 600.0, 120, 40, -10.0, 1) + &rows("dark", 20, "", 300.0, 120, 40, -10.0, 1);
+        let body = rows("light", 8, "SII", 600.0, 120, 40, -10.0, 1)
+            + &rows("dark", 20, "", 300.0, 120, 40, -10.0, 1);
         let d = run(&body);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].code, "E101");
@@ -356,14 +427,16 @@ mod tests {
 
     #[test]
     fn different_gain_is_not_a_match() {
-        let body = rows("light", 5, "Ha", 300.0, 120, 40, -10.0, 1) + &rows("dark", 20, "", 300.0, 100, 40, -10.0, 1);
+        let body = rows("light", 5, "Ha", 300.0, 120, 40, -10.0, 1)
+            + &rows("dark", 20, "", 300.0, 100, 40, -10.0, 1);
         let d = run(&body);
         assert_eq!(d[0].code, "E101");
     }
 
     #[test]
     fn warm_darks() {
-        let body = rows("light", 10, "Ha", 300.0, 120, 40, -5.0, 1) + &rows("dark", 20, "", 300.0, 120, 40, -10.0, 1);
+        let body = rows("light", 10, "Ha", 300.0, 120, 40, -5.0, 1)
+            + &rows("dark", 20, "", 300.0, 120, 40, -10.0, 1);
         let d = run(&body);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].code, "W102");
@@ -371,7 +444,8 @@ mod tests {
 
     #[test]
     fn darks_without_temp_are_not_flagged() {
-        let body = rows("light", 10, "Ha", 300.0, 120, 40, -10.0, 1) + &rows("dark", 20, "", 300.0, 120, 40, -10.0, 1);
+        let body = rows("light", 10, "Ha", 300.0, 120, 40, -10.0, 1)
+            + &rows("dark", 20, "", 300.0, 120, 40, -10.0, 1);
         // blank out the temp column of the darks
         let body = body.replace(",dark,,300,120,40,-10,1,", ",dark,,300,120,40,,1,");
         assert!(run(&body).is_empty());
@@ -379,7 +453,8 @@ mod tests {
 
     #[test]
     fn help_uses_median_temp() {
-        let body = rows("light", 3, "Ha", 300.0, 120, 40, -4.0, 1) + &rows("light", 3, "Ha", 300.0, 120, 40, -8.0, 1);
+        let body = rows("light", 3, "Ha", 300.0, 120, 40, -4.0, 1)
+            + &rows("light", 3, "Ha", 300.0, 120, 40, -8.0, 1);
         let d = run(&body);
         let h = d[0].help.as_ref().unwrap();
         assert!(h.contains("-6°C"), "{}", h);
@@ -387,7 +462,8 @@ mod tests {
 
     #[test]
     fn too_few_darks() {
-        let body = rows("light", 10, "Ha", 300.0, 120, 40, -10.0, 1) + &rows("dark", 5, "", 300.0, 120, 40, -10.0, 1);
+        let body = rows("light", 10, "Ha", 300.0, 120, 40, -10.0, 1)
+            + &rows("dark", 5, "", 300.0, 120, 40, -10.0, 1);
         let d = run(&body);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].code, "W103");
@@ -402,7 +478,8 @@ mod tests {
 
     #[test]
     fn flats_ok_case_insensitive() {
-        let body = frows("light", 10, "Ha", 300.0, 82.0, 0) + &frows("flat", 20, "ha", 3.0, 82.0, 31000);
+        let body =
+            frows("light", 10, "Ha", 300.0, 82.0, 0) + &frows("flat", 20, "ha", 3.0, 82.0, 31000);
         assert!(run_flats(&body).is_empty());
     }
 
@@ -420,7 +497,8 @@ mod tests {
 
     #[test]
     fn flat_rotation() {
-        let body = frows("light", 10, "Ha", 300.0, 85.5, 0) + &frows("flat", 20, "Ha", 3.0, 82.0, 31000);
+        let body =
+            frows("light", 10, "Ha", 300.0, 85.5, 0) + &frows("flat", 20, "Ha", 3.0, 82.0, 31000);
         let d = run_flats(&body);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].code, "W202");
@@ -434,9 +512,11 @@ mod tests {
 
     #[test]
     fn flat_levels() {
-        let bright = frows("light", 5, "OIII", 300.0, 82.0, 0) + &frows("flat", 20, "OIII", 6.0, 82.0, 52000);
+        let bright = frows("light", 5, "OIII", 300.0, 82.0, 0)
+            + &frows("flat", 20, "OIII", 6.0, 82.0, 52000);
         assert_eq!(run_flats(&bright)[0].code, "W203");
-        let dim = frows("light", 5, "OIII", 300.0, 82.0, 0) + &frows("flat", 20, "OIII", 6.0, 82.0, 6000);
+        let dim =
+            frows("light", 5, "OIII", 300.0, 82.0, 0) + &frows("flat", 20, "OIII", 6.0, 82.0, 6000);
         let d = run_flats(&dim);
         assert_eq!(d[0].code, "W203");
         assert!(d[0].help.as_ref().unwrap().contains("lengthen"));
@@ -444,7 +524,8 @@ mod tests {
 
     #[test]
     fn few_flats() {
-        let body = frows("light", 5, "Ha", 300.0, 82.0, 0) + &frows("flat", 6, "Ha", 3.0, 82.0, 31000);
+        let body =
+            frows("light", 5, "Ha", 300.0, 82.0, 0) + &frows("flat", 6, "Ha", 3.0, 82.0, 31000);
         assert_eq!(run_flats(&body)[0].code, "W204");
     }
 
@@ -479,7 +560,8 @@ mod tests {
 
     #[test]
     fn bias_with_other_gain_does_not_count() {
-        let body = rows("flat", 20, "Ha", 3.0, 120, 40, -10.0, 1) + &rows("bias", 30, "", 0.0, 100, 40, -10.0, 1);
+        let body = rows("flat", 20, "Ha", 3.0, 120, 40, -10.0, 1)
+            + &rows("bias", 30, "", 0.0, 100, 40, -10.0, 1);
         assert_eq!(run_bias(&body)[0].code, "W205");
     }
 }

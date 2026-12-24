@@ -80,7 +80,13 @@ pub fn frames_of<'a>(session: &'a Session, kind: FrameType) -> Vec<&'a Frame> {
     session.frames.iter().filter(|f| f.kind == kind).collect()
 }
 
-pub fn warn(code: &'static str, name: &'static str, f: &Frame, col: &str, message: String) -> Diagnostic {
+pub fn warn(
+    code: &'static str,
+    name: &'static str,
+    f: &Frame,
+    col: &str,
+    message: String,
+) -> Diagnostic {
     let (c, l) = f.span(col);
     Diagnostic {
         code,
@@ -96,7 +102,13 @@ pub fn warn(code: &'static str, name: &'static str, f: &Frame, col: &str, messag
     }
 }
 
-pub fn error(code: &'static str, name: &'static str, f: &Frame, col: &str, message: String) -> Diagnostic {
+pub fn error(
+    code: &'static str,
+    name: &'static str,
+    f: &Frame,
+    col: &str,
+    message: String,
+) -> Diagnostic {
     let mut d = warn(code, name, f, col, message);
     d.severity = Severity::Error;
     d
@@ -104,10 +116,19 @@ pub fn error(code: &'static str, name: &'static str, f: &Frame, col: &str, messa
 
 #[cfg(test)]
 pub mod testutil {
-    use crate::parse::{parse_session, Session};
+    use crate::parse::{Session, parse_session};
 
     /// builds a csv with `n` rows of the same kind, bumping the file name
-    pub fn rows(kind: &str, n: usize, filter: &str, exp: f64, gain: i32, off: i32, temp: f64, bin: u8) -> String {
+    pub fn rows(
+        kind: &str,
+        n: usize,
+        filter: &str,
+        exp: f64,
+        gain: i32,
+        off: i32,
+        temp: f64,
+        bin: u8,
+    ) -> String {
         let mut s = String::new();
         for i in 0..n {
             s.push_str(&format!(
@@ -131,7 +152,10 @@ pub mod testutil {
     }
 
     pub fn session_full(body: &str) -> Session {
-        let txt = format!("file,type,filter,exp,gain,offset,temp,bin,time,rot,adu\n{}", body);
+        let txt = format!(
+            "file,type,filter,exp,gain,offset,temp,bin,time,rot,adu\n{}",
+            body
+        );
         let s = parse_session("t.csv", &txt);
         assert!(s.errors.is_empty(), "{:?}", s.errors);
         s

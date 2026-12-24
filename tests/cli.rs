@@ -17,7 +17,10 @@ fn clean_session_exits_zero() {
 
 #[test]
 fn pelican_has_errors() {
-    let out = bin().arg(example("pelican-narrowband.csv")).output().unwrap();
+    let out = bin()
+        .arg(example("pelican-narrowband.csv"))
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(1));
     let s = String::from_utf8_lossy(&out.stdout);
     assert!(s.contains("error[E101]"));
@@ -30,7 +33,14 @@ fn pelican_has_errors() {
 #[test]
 fn allow_silences_rules() {
     let out = bin()
-        .args(["--allow", "missing-darks", "--allow", "E201", "--allow", "E305"])
+        .args([
+            "--allow",
+            "missing-darks",
+            "--allow",
+            "E201",
+            "--allow",
+            "E305",
+        ])
         .arg(example("pelican-narrowband.csv"))
         .output()
         .unwrap();
@@ -44,7 +54,11 @@ fn allow_silences_rules() {
 #[test]
 fn deny_warnings_changes_exit_code() {
     let args = ["--allow", "E101", "--allow", "E201"];
-    let ok = bin().args(args).arg(example("pelican-narrowband.csv")).output().unwrap();
+    let ok = bin()
+        .args(args)
+        .arg(example("pelican-narrowband.csv"))
+        .output()
+        .unwrap();
     assert_eq!(ok.status.code(), Some(0));
     let bad = bin()
         .args(args)
@@ -106,7 +120,11 @@ fn json_windows_paths() {
         .output()
         .unwrap();
     let s = String::from_utf8_lossy(&out.stdout);
-    assert!(s.contains("D:\\\\Astro\\\\NGC7000\\\\Lights\\\\Ha_180s_0002.fits"), "{}", s);
+    assert!(
+        s.contains("D:\\\\Astro\\\\NGC7000\\\\Lights\\\\Ha_180s_0002.fits"),
+        "{}",
+        s
+    );
     // every backslash in the output has to be part of a valid escape
     let b = s.as_bytes();
     let mut i = 0;

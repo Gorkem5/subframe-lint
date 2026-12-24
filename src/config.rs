@@ -10,26 +10,76 @@ pub struct Config {
 
 /// every rule we can emit: (code, name, one line description)
 pub const RULES: &[(&str, &str, &str)] = &[
-    ("E001", "parse-error", "a row or the header of the csv can't be read"),
-    ("E101", "missing-darks", "lights have no dark frames with the same exposure/gain/offset/bin"),
-    ("W102", "dark-temp", "dark frames were taken at a different sensor temperature"),
-    ("W103", "few-darks", "not enough dark frames for a clean master"),
-    ("E201", "missing-flats", "a filter used by the lights has no flats"),
-    ("W202", "flat-rotation", "flats were shot at a different rotator angle"),
-    ("W203", "flat-level", "flat median ADU is too dim or too bright"),
+    (
+        "E001",
+        "parse-error",
+        "a row or the header of the csv can't be read",
+    ),
+    (
+        "E101",
+        "missing-darks",
+        "lights have no dark frames with the same exposure/gain/offset/bin",
+    ),
+    (
+        "W102",
+        "dark-temp",
+        "dark frames were taken at a different sensor temperature",
+    ),
+    (
+        "W103",
+        "few-darks",
+        "not enough dark frames for a clean master",
+    ),
+    (
+        "E201",
+        "missing-flats",
+        "a filter used by the lights has no flats",
+    ),
+    (
+        "W202",
+        "flat-rotation",
+        "flats were shot at a different rotator angle",
+    ),
+    (
+        "W203",
+        "flat-level",
+        "flat median ADU is too dim or too bright",
+    ),
     ("W204", "few-flats", "not enough flats for a filter"),
-    ("W205", "no-flat-calibration", "no bias / dark flats to calibrate the flats"),
+    (
+        "W205",
+        "no-flat-calibration",
+        "no bias / dark flats to calibrate the flats",
+    ),
     ("W206", "few-bias", "not enough bias frames"),
-    ("W301", "outlier-sub", "light with much worse HFR or far fewer stars than the rest"),
-    ("W302", "temp-drift", "sensor temperature drifts during a night"),
-    ("W303", "time-gap", "unexpected long gap between lights inside a night"),
+    (
+        "W301",
+        "outlier-sub",
+        "light with much worse HFR or far fewer stars than the rest",
+    ),
+    (
+        "W302",
+        "temp-drift",
+        "sensor temperature drifts during a night",
+    ),
+    (
+        "W303",
+        "time-gap",
+        "unexpected long gap between lights inside a night",
+    ),
     ("W304", "duplicate-file", "the same file is listed twice"),
-    ("E305", "mixed-gain", "lights of one filter use different gain/offset"),
+    (
+        "E305",
+        "mixed-gain",
+        "lights of one filter use different gain/offset",
+    ),
     ("W307", "few-lights", "very few lights for a filter"),
 ];
 
 pub fn is_known_rule(s: &str) -> bool {
-    RULES.iter().any(|(c, n, _)| c.eq_ignore_ascii_case(s) || n.eq_ignore_ascii_case(s))
+    RULES
+        .iter()
+        .any(|(c, n, _)| c.eq_ignore_ascii_case(s) || n.eq_ignore_ascii_case(s))
 }
 
 impl Config {
@@ -52,7 +102,9 @@ impl Config {
             let here = |msg: String| format!("{}:{}: {}", path, i + 1, msg);
 
             if let Some(rest) = line.strip_prefix('[') {
-                let name = rest.strip_suffix(']').ok_or_else(|| here("unterminated section header".into()))?;
+                let name = rest
+                    .strip_suffix(']')
+                    .ok_or_else(|| here("unterminated section header".into()))?;
                 section = name.trim().to_string();
                 if section != "limits" && section != "rules" {
                     return Err(here(format!("unknown section [{}]", section)));
@@ -74,8 +126,12 @@ impl Config {
                             if !is_known_rule(a) {
                                 return Err(here(format!("unknown rule `{}` in allow list", a)));
                             }
-                            if a.eq_ignore_ascii_case("E001") || a.eq_ignore_ascii_case("parse-error") {
-                                return Err(here("parse errors can't be allowed, fix the csv".to_string()));
+                            if a.eq_ignore_ascii_case("E001")
+                                || a.eq_ignore_ascii_case("parse-error")
+                            {
+                                return Err(here(
+                                    "parse errors can't be allowed, fix the csv".to_string(),
+                                ));
                             }
                         }
                     }
@@ -83,7 +139,12 @@ impl Config {
                         cfg.deny_warnings = match v {
                             "true" => true,
                             "false" => false,
-                            _ => return Err(here(format!("deny_warnings must be true or false, not `{}`", v))),
+                            _ => {
+                                return Err(here(format!(
+                                    "deny_warnings must be true or false, not `{}`",
+                                    v
+                                )));
+                            }
                         }
                     }
                     _ => return Err(here(format!("unknown key `{}` in [rules]", k))),
@@ -91,7 +152,9 @@ impl Config {
                 _ => return Err(here("key outside of a section".into())),
             }
         }
-        cfg.limits.validate().map_err(|e| format!("{}: {}", path, e))?;
+        cfg.limits
+            .validate()
+            .map_err(|e| format!("{}: {}", path, e))?;
         Ok(cfg)
     }
 }
@@ -161,8 +224,14 @@ impl Limits {
     }
 
     pub fn set(&mut self, key: &str, val: &str) -> Result<(), String> {
-        let f = || val.parse::<f64>().map_err(|_| format!("`{}` is not a number (for {})", val, key));
-        let n = || val.parse::<usize>().map_err(|_| format!("`{}` is not a whole number (for {})", val, key));
+        let f = || {
+            val.parse::<f64>()
+                .map_err(|_| format!("`{}` is not a number (for {})", val, key))
+        };
+        let n = || {
+            val.parse::<usize>()
+                .map_err(|_| format!("`{}` is not a whole number (for {})", val, key))
+        };
         match key {
             "dark_temp_tol" => self.dark_temp_tol = f()?,
             "min_darks" => self.min_darks = n()?,

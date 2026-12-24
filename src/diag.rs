@@ -86,9 +86,17 @@ impl Style {
 pub fn render(d: &Diagnostic, session: &Session, st: &Style) -> String {
     let mut out = String::new();
     let head = format!("{}[{}]", d.severity.word(), d.code);
-    out.push_str(&format!("{}{}\n", st.sev(d.severity, &format!("{}: ", head)), st.bold(&d.message)));
+    out.push_str(&format!(
+        "{}{}\n",
+        st.sev(d.severity, &format!("{}: ", head)),
+        st.bold(&d.message)
+    ));
 
-    let src = session.lines.get(d.line.wrapping_sub(1)).map(|s| s.as_str()).unwrap_or("");
+    let src = session
+        .lines
+        .get(d.line.wrapping_sub(1))
+        .map(|s| s.as_str())
+        .unwrap_or("");
     let num = d.line.to_string();
     let pad = " ".repeat(num.len());
 
@@ -96,15 +104,30 @@ pub fn render(d: &Diagnostic, session: &Session, st: &Style) -> String {
     let col = d.col.min(src.len());
     let end = (d.col + d.len).min(src.len());
     let lead = src.get(..col).map(|s| s.chars().count()).unwrap_or(col);
-    let width = src.get(col..end).map(|s| s.chars().count()).unwrap_or(1).max(1);
+    let width = src
+        .get(col..end)
+        .map(|s| s.chars().count())
+        .unwrap_or(1)
+        .max(1);
 
-    out.push_str(&format!("{}{} {}:{}:{}\n", pad, st.blue("-->"), session.path, d.line, lead + 1));
+    out.push_str(&format!(
+        "{}{} {}:{}:{}\n",
+        pad,
+        st.blue("-->"),
+        session.path,
+        d.line,
+        lead + 1
+    ));
     out.push_str(&format!("{} {}\n", pad, st.blue("|")));
     // tabs would throw the carets off, show them as one space
     let shown = src.replace('\t', " ");
     out.push_str(&format!("{} {} {}\n", st.blue(&num), st.blue("|"), shown));
     let carets = format!("{}{}", " ".repeat(lead), "^".repeat(width));
-    let label = if d.label.is_empty() { String::new() } else { format!(" {}", d.label) };
+    let label = if d.label.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", d.label)
+    };
     out.push_str(&format!(
         "{} {} {}{}\n",
         pad,
@@ -116,28 +139,55 @@ pub fn render(d: &Diagnostic, session: &Session, st: &Style) -> String {
         out.push_str(&format!("{} {}\n", pad, st.blue("|")));
     }
     for n in &d.notes {
-        out.push_str(&format!("{} {} {}: {}\n", pad, st.blue("="), st.bold("note"), n));
+        out.push_str(&format!(
+            "{} {} {}: {}\n",
+            pad,
+            st.blue("="),
+            st.bold("note"),
+            n
+        ));
     }
     if let Some(h) = &d.help {
-        out.push_str(&format!("{} {} {}: {}\n", pad, st.blue("="), st.bold("help"), h));
+        out.push_str(&format!(
+            "{} {} {}: {}\n",
+            pad,
+            st.blue("="),
+            st.bold("help"),
+            h
+        ));
     }
     out
 }
 
 pub fn summary(diags: &[Diagnostic], st: &Style) -> String {
-    let errors = diags.iter().filter(|d| d.severity == Severity::Error).count();
+    let errors = diags
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .count();
     let warnings = diags.len() - errors;
     if diags.is_empty() {
         return format!("{}: no problems found\n", st.bold("subframe-lint"));
     }
     let mut parts = Vec::new();
     if errors > 0 {
-        parts.push(format!("{} error{}", errors, if errors == 1 { "" } else { "s" }));
+        parts.push(format!(
+            "{} error{}",
+            errors,
+            if errors == 1 { "" } else { "s" }
+        ));
     }
     if warnings > 0 {
-        parts.push(format!("{} warning{}", warnings, if warnings == 1 { "" } else { "s" }));
+        parts.push(format!(
+            "{} warning{}",
+            warnings,
+            if warnings == 1 { "" } else { "s" }
+        ));
     }
-    let word = if errors > 0 { st.red("error") } else { st.yellow("warning") };
+    let word = if errors > 0 {
+        st.red("error")
+    } else {
+        st.yellow("warning")
+    };
     format!("{}: subframe-lint found {}\n", word, parts.join(" and "))
 }
 
@@ -199,7 +249,10 @@ mod tests {
     fn summary_counts() {
         let s = parse_session("run.csv", "file,type,exp,gain\na.fits,light,xx,100\n");
         let d = Diagnostic::from_parse_error(&s.errors[0]);
-        assert_eq!(summary(&[], &Style { color: false }), "subframe-lint: no problems found\n");
+        assert_eq!(
+            summary(&[], &Style { color: false }),
+            "subframe-lint: no problems found\n"
+        );
         assert!(summary(&[d], &Style { color: false }).contains("1 error\n"));
     }
 }
