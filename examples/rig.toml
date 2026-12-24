@@ -1,0 +1,12 @@
+# example config, use with --config examples/rig.toml
+# everything here is optional, defaults are in src/lint.rs
+
+[limits]
+min_darks = 20
+dark_temp_tol = 1.5     # my cooler holds the setpoint well
+min_bias = 30
+flat_adu_max = 0.65
+
+[rules]
+allow = ["few-lights"]  # I often do short test runs
+deny_warnings = false
