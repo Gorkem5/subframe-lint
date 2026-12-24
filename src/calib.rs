@@ -81,14 +81,17 @@ pub fn check_darks(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                     x.line
                 ));
             }
+            let temps: Vec<f64> = group.iter().filter_map(|f| f.temp).collect();
+            let near = if temps.is_empty() {
+                "the same temperature".to_string()
+            } else {
+                format!("{:.0}°C", median(&temps))
+            };
             d.help = Some(format!(
                 "shoot ~{} darks at {} with the sensor near {}",
                 lim.min_darks,
                 describe(first),
-                first
-                    .temp
-                    .map(|t| format!("{:.0}°C", t))
-                    .unwrap_or_else(|| "the same temperature".to_string())
+                near
             ));
             out.push(d);
             continue;
@@ -118,12 +121,7 @@ pub fn check_darks(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
                     "dark-temp",
                     first,
                     "temp",
-                    format!(
-                        "darks were taken at {:.1}°C but these lights at {:.1}°C ({} off)",
-                        dm,
-                        lm,
-                        format!("{:.1}°C", (lm - dm).abs())
-                    ),
+                    format!("darks were taken at {:.1}°C but these lights at {:.1}°C", dm, lm),
                 );
                 d.label = format!("median light temp {:.1}°C", lm);
                 d.notes.push(format!(
@@ -184,6 +182,22 @@ mod tests {
         let d = run(&body);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].code, "W102");
+    }
+
+    #[test]
+    fn darks_without_temp_are_not_flagged() {
+        let body = rows("light", 10, "Ha", 300.0, 120, 40, -10.0, 1) + &rows("dark", 20, "", 300.0, 120, 40, -10.0, 1);
+        // blank out the temp column of the darks
+        let body = body.replace(",dark,,300,120,40,-10,1,", ",dark,,300,120,40,,1,");
+        assert!(run(&body).is_empty());
+    }
+
+    #[test]
+    fn help_uses_median_temp() {
+        let body = rows("light", 3, "Ha", 300.0, 120, 40, -4.0, 1) + &rows("light", 3, "Ha", 300.0, 120, 40, -8.0, 1);
+        let d = run(&body);
+        let h = d[0].help.as_ref().unwrap();
+        assert!(h.contains("-6°C"), "{}", h);
     }
 
     #[test]
