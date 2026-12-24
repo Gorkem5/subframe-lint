@@ -16,6 +16,28 @@ fn by_filter<'a>(lights: &[&'a Frame]) -> Vec<(String, Vec<&'a Frame>)> {
     groups
 }
 
+/// split frames into nights: a new night starts when there is a gap bigger than new_night_gap.
+/// frames without a timestamp all end up together in the last bucket
+fn nights<'a>(frames: &[&'a Frame], lim: &Limits) -> Vec<Vec<&'a Frame>> {
+    let mut timed: Vec<&Frame> = frames.iter().copied().filter(|f| f.time.is_some()).collect();
+    timed.sort_by_key(|f| f.time.unwrap());
+    let mut out: Vec<Vec<&Frame>> = Vec::new();
+    let mut last_end = 0.0;
+    for f in timed {
+        let t = f.time.unwrap() as f64;
+        match out.last_mut() {
+            Some(cur) if t - last_end <= lim.new_night_gap => cur.push(f),
+            _ => out.push(vec![f]),
+        }
+        last_end = t + f.exp;
+    }
+    let untimed: Vec<&Frame> = frames.iter().copied().filter(|f| f.time.is_none()).collect();
+    if !untimed.is_empty() {
+        out.push(untimed);
+    }
+    out
+}
+
 fn label(filter: &str) -> String {
     if filter.is_empty() {
         "(no filter)".to_string()
@@ -31,8 +53,10 @@ pub fn check_lights(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) 
     for (filter, frames) in &groups {
         check_count(filter, frames, lim, out);
         check_mixed_settings(filter, frames, out);
-        check_outliers(filter, frames, lim, out);
-        check_temp_spread(filter, frames, lim, out);
+        for night in nights(frames, lim) {
+            check_outliers(filter, &night, lim, out);
+            check_temp_spread(filter, &night, lim, out);
+        }
     }
     check_gaps(&lights, lim, out);
     check_duplicates(session, out);
@@ -173,6 +197,7 @@ fn fmt_s(e: f64) -> String {
     format!("{}s", e)
 }
 
+/// the time column is taken as the exposure start (that's what NINA writes)
 fn check_gaps(lights: &[&Frame], lim: &Limits, out: &mut Vec<Diagnostic>) {
     let mut timed: Vec<&&Frame> = lights.iter().filter(|f| f.time.is_some()).collect();
     timed.sort_by_key(|f| f.time.unwrap());
@@ -201,6 +226,7 @@ fn check_gaps(lights: &[&Frame], lim: &Limits, out: &mut Vec<Diagnostic>) {
     }
 }
 
+// TODO: normalise path separators and case before comparing
 fn check_duplicates(session: &Session, out: &mut Vec<Diagnostic>) {
     let mut seen: HashMap<&str, usize> = HashMap::new();
     for f in &session.frames {
@@ -312,6 +338,27 @@ mod tests {
         body.push_str("Ha_late.fits,light,Ha,300,120,40,-10,1,2026-10-03T23:30:00,2.4,1800\n");
         let d = run(&body);
         assert!(d.iter().any(|d| d.code == "W303"));
+    }
+
+    #[test]
+    fn next_night_is_not_a_gap() {
+        let mut body = lights(6, "Ha", 2.4, 1800);
+        body.push_str("Ha_n2.fits,light,Ha,300,120,40,-10,1,2026-10-04T20:00:00,2.4,1800\n");
+        assert!(run(&body).iter().all(|d| d.code != "W303"));
+    }
+
+    #[test]
+    fn bad_seeing_night_is_not_all_outliers() {
+        let mut body = lights(10, "Ha", 2.0, 1800);
+        for i in 0..10 {
+            body.push_str(&format!(
+                "Ha_n2_{i}.fits,light,Ha,300,120,40,-5,1,2026-10-04T20:{:02}:00,4.0,1800\n",
+                i * 5
+            ));
+        }
+        // 20 lights, two nights, nothing wrong with either of them on its own
+        let d = run(&body);
+        assert!(d.is_empty(), "{:?}", d.iter().map(|d| d.code).collect::<Vec<_>>());
     }
 
     #[test]
