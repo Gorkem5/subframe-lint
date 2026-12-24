@@ -93,6 +93,9 @@ fn json_output() {
     assert!(s.contains("\"summary\": {\"errors\": 3"));
     // no human readable output mixed in
     assert!(!s.contains("-->"));
+    // poor man's validity check, there is no json parser in the deps
+    assert_eq!(s.matches('{').count(), s.matches('}').count());
+    assert_eq!(s.matches('[').count(), s.matches(']').count());
 }
 
 #[test]

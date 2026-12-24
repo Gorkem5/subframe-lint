@@ -8,6 +8,9 @@ fn esc(s: &str) -> String {
         match c {
             '"' => out.push_str("\\\""),
             '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
             _ => out.push(c),
         }
     }
@@ -32,6 +35,10 @@ pub fn render(diags: &[Diagnostic], session: &Session) -> String {
     for (i, d) in diags.iter().enumerate() {
         let src = session.lines.get(d.line.wrapping_sub(1)).map(|s| s.as_str()).unwrap_or("");
         let col = src.get(..d.col.min(src.len())).map(|s| s.chars().count()).unwrap_or(d.col) + 1;
+        let len = src
+            .get(d.col.min(src.len())..(d.col + d.len).min(src.len()))
+            .map(|s| s.chars().count())
+            .unwrap_or(d.len);
         if i > 0 {
             out.push(',');
         }
@@ -41,7 +48,7 @@ pub fn render(diags: &[Diagnostic], session: &Session) -> String {
         let sev = if d.severity == Severity::Error { "error" } else { "warning" };
         out.push_str(&format!("\"severity\": {}, ", esc(sev)));
         out.push_str(&format!("\"message\": {}, ", esc(&d.message)));
-        out.push_str(&format!("\"line\": {}, \"column\": {}, \"length\": {}, ", d.line, col, d.len));
+        out.push_str(&format!("\"line\": {}, \"column\": {}, \"length\": {}, ", d.line, col, len));
         out.push_str(&format!("\"label\": {}, ", esc(&d.label)));
         let notes: Vec<String> = d.notes.iter().map(|n| esc(n)).collect();
         out.push_str(&format!("\"notes\": [{}], ", notes.join(", ")));
@@ -89,5 +96,19 @@ mod tests {
     #[test]
     fn quotes_are_escaped() {
         assert_eq!(esc("a \"b\"\nc"), "\"a \\\"b\\\"\\nc\"");
+    }
+
+    #[test]
+    fn control_chars() {
+        assert_eq!(esc("a\tb\r"), "\"a\\tb\\r\"");
+        assert_eq!(esc("\u{1}"), "\"\\u0001\"");
+    }
+
+    #[test]
+    fn length_is_in_chars() {
+        let s = parse_session("a.csv", "file,type,exp,gain\nx.fits,light,zß,100\n");
+        let d = Diagnostic::from_parse_error(&s.errors[0]);
+        let j = render(&[d], &s);
+        assert!(j.contains("\"length\": 2"), "{}", j);
     }
 }
