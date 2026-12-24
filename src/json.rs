@@ -7,6 +7,7 @@ fn esc(s: &str) -> String {
     for c in s.chars() {
         match c {
             '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
@@ -96,6 +97,13 @@ mod tests {
     #[test]
     fn quotes_are_escaped() {
         assert_eq!(esc("a \"b\"\nc"), "\"a \\\"b\\\"\\nc\"");
+    }
+
+    #[test]
+    fn backslashes_are_escaped() {
+        assert_eq!(esc("D:\\Astro\\Ha.fits"), "\"D:\\\\Astro\\\\Ha.fits\"");
+        // a literal backslash followed by n must not turn into a newline
+        assert_eq!(esc("\\n"), "\"\\\\n\"");
     }
 
     #[test]

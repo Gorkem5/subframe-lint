@@ -1,0 +1,10 @@
+file,type,filter,exp,gain,offset,temp,bin,time,hfr,stars
+D:\Astro\NGC7000\Lights\Ha_180s_0001.fits,light,Ha,180,100,30,-15.0,1,2026-11-14T21:02:10,2.2,2100
+D:\Astro\NGC7000\Lights\Ha_180s_0002.fits,light,Ha,180,100,30,-15.1,1,2026-11-14T21:05:25,2.3,2080
+D:\Astro\NGC7000\Lights\Ha_180s_0002.fits,light,Ha,180,100,30,-15.1,1,2026-11-14T21:05:25,2.3,2080
+D:\Astro\NGC7000\Lights\Ha_180s_0003.fits,light,Ha,180,100,30,-14.9,1,2026-11-14T21:08:40,2.2,2110
+D:\Astro\NGC7000\Lights\Ha_180s_0004.fits,light,Ha,180,100,30,-15.0,1,2026-11-14T21:11:55,2.4,2060
+D:\Astro\NGC7000\Lights\Ha_180s_0005.fits,light,Ha,180,100,30,-15.2,1,2026-11-14T21:15:10,2.3,2090
+D:\Astro\NGC7000\Lights\Ha_180s_0006.fits,light,Ha,180,100,30,-15.0,1,2026-11-14T21:18:25,2.2,2120
+D:\Astro\NGC7000\Darks\Dark_180s_0001.fits,dark,,180,100,30,-15.0,1,2026-11-15T09:00:00,,
+D:\Astro\NGC7000\Darks\Dark_180s_0002.fits,dark,,180,100,30,-15.0,1,2026-11-15T09:03:04,,
