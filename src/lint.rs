@@ -16,6 +16,18 @@ pub struct Limits {
     pub flat_adu_max: f64,
     /// ADU at saturation, 65535 for 16-bit scaled data
     pub adu_full_scale: f64,
+    pub min_lights: usize,
+    /// sub is flagged when hfr > median * this
+    pub hfr_factor: f64,
+    /// ... or when star count < median * this
+    pub stars_ratio: f64,
+    /// degrees C, max-min within one filter + exposure
+    pub temp_spread: f64,
+    /// a gap is "long" when longer than exposure * gap_factor (and gap_min_secs)
+    pub gap_factor: f64,
+    pub gap_min_secs: f64,
+    /// bigger gaps than this are a different night, not a problem
+    pub new_night_gap: f64,
 }
 
 impl Default for Limits {
@@ -29,6 +41,13 @@ impl Default for Limits {
             flat_adu_min: 0.20,
             flat_adu_max: 0.70,
             adu_full_scale: 65535.0,
+            min_lights: 10,
+            hfr_factor: 1.5,
+            stars_ratio: 0.6,
+            temp_spread: 3.0,
+            gap_factor: 4.0,
+            gap_min_secs: 900.0,
+            new_night_gap: 6.0 * 3600.0,
         }
     }
 }
@@ -38,6 +57,7 @@ pub fn run(session: &Session, lim: &Limits) -> Vec<Diagnostic> {
     crate::calib::check_darks(session, lim, &mut out);
     crate::calib::check_flats(session, lim, &mut out);
     crate::calib::check_bias(session, lim, &mut out);
+    crate::quality::check_lights(session, lim, &mut out);
     out.sort_by_key(|d| d.line);
     out
 }

@@ -63,7 +63,7 @@ def pelican():
     # binning 2 slipped in
     i = [k for k, r in enumerate(rows) if "OIII_300s_0004" in r][0]
     rows[i] = rows[i].replace(",1,2026", ",2,2026", 1)
-    lights(rows, tg, "SII", 600, 8, datetime.datetime(2026, 10, 8, 19, 50, 0), 120, 40, -5.0, tg, 85.5, hfr0=2.7, stars0=1200, drift=0.45)
+    lights(rows, tg, "SII", 600, 8, datetime.datetime(2026, 10, 8, 19, 50, 0), 120, 40, -5.0, tg, 85.5, hfr0=2.7, stars0=1200, drift=0.7)
     calib(rows, "dark", "darks", "", 300, 20, datetime.datetime(2026, 10, 9, 10, 0, 0), 120, 40, -10.0)
     calib(rows, "flat", "flats", "ha", 3, 20, datetime.datetime(2026, 10, 9, 12, 0, 0), 120, 40, -10.0, rot=82.0, adu=31000)
     calib(rows, "flat", "flats", "OIII", 6, 20, datetime.datetime(2026, 10, 9, 12, 20, 0), 120, 40, -10.0, rot=82.0, adu=52000)
