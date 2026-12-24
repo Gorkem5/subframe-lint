@@ -44,6 +44,8 @@ fn split_fields(line: &str) -> Vec<(usize, String)> {
 const REQUIRED: [&str; 4] = ["file", "type", "exp", "gain"];
 
 pub fn parse_session(path: &str, text: &str) -> Session {
+    // excel likes to put a BOM in front of the header
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut s = Session {
         path: path.to_string(),
         lines: text.lines().map(|l| l.to_string()).collect(),
@@ -65,7 +67,14 @@ pub fn parse_session(path: &str, text: &str) -> Session {
                 // first real line is the header
                 let mut m = HashMap::new();
                 for (i, (_, name)) in fields.iter().enumerate() {
-                    m.insert(name.to_ascii_lowercase(), i);
+                    if m.insert(name.to_ascii_lowercase(), i).is_some() {
+                        s.errors.push(ParseError {
+                            line: lineno,
+                            col: fields[i].0,
+                            len: name.len().max(1),
+                            msg: format!("duplicate column `{}` in header", name),
+                        });
+                    }
                 }
                 for r in REQUIRED {
                     if !m.contains_key(r) {
@@ -286,6 +295,29 @@ mod tests {
         let s = parse_session("t.csv", "file,type,exp\na.fits,light,1\n");
         assert!(s.frames.is_empty());
         assert!(s.errors[0].msg.contains("gain"));
+    }
+
+    #[test]
+    fn bom_and_crlf() {
+        let txt = "\u{feff}file,type,filter,exp,gain,offset,temp,bin,time\r\na.fits,light,Ha,300,120,40,-10.1,1,\r\n";
+        let s = parse_session("t.csv", txt);
+        assert!(s.errors.is_empty(), "{:?}", s.errors);
+        assert_eq!(s.frames.len(), 1);
+    }
+
+    #[test]
+    fn short_row() {
+        let txt = format!("{}a.fits,light,Ha\n", HDR);
+        let s = parse_session("t.csv", &txt);
+        assert!(!s.errors.is_empty());
+        assert!(s.frames.is_empty());
+        assert!(s.errors[0].msg.contains("expected 9 fields"));
+    }
+
+    #[test]
+    fn duplicate_header_column() {
+        let s = parse_session("t.csv", "file,type,exp,gain,exp\na.fits,light,1,100,1\n");
+        assert!(s.errors.iter().any(|e| e.msg.contains("duplicate column")));
     }
 
     #[test]
