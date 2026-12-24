@@ -20,24 +20,42 @@ pub struct Session {
     pub errors: Vec<ParseError>,
 }
 
-/// split a line on commas, returns (start, text) for every field. handles "quoted, fields"
-fn split_fields(line: &str) -> Vec<(usize, String)> {
+struct Field {
+    text: String,
+    span: (usize, usize),
+}
+
+fn field(raw: &str, start: usize) -> Field {
+    // Measure the source before removing quotes, which can change the byte length.
+    let padding = |c: char| c == '"' || c.is_whitespace();
+    let rest = raw.trim_start_matches(padding);
+    let value = rest.trim_end_matches(padding);
+    let span = if value.is_empty() {
+        (start, raw.chars().next().map_or(1, char::len_utf8))
+    } else {
+        (start + raw.len() - rest.len(), value.len())
+    };
+    Field {
+        text: value.replace('"', ""),
+        span,
+    }
+}
+
+fn split_fields(line: &str) -> Vec<Field> {
     let mut out = Vec::new();
-    let mut cur = String::new();
     let mut start = 0;
     let mut in_q = false;
     for (i, c) in line.char_indices() {
         match c {
             '"' => in_q = !in_q,
             ',' if !in_q => {
-                out.push((start, cur.trim().to_string()));
-                cur.clear();
+                out.push(field(&line[start..i], start));
                 start = i + 1;
             }
-            _ => cur.push(c),
+            _ => {}
         }
     }
-    out.push((start, cur.trim().to_string()));
+    out.push(field(&line[start..], start));
     out
 }
 
@@ -66,12 +84,13 @@ pub fn parse_session(path: &str, text: &str) -> Session {
             None => {
                 // first real line is the header
                 let mut m = HashMap::new();
-                for (i, (_, name)) in fields.iter().enumerate() {
+                for (i, field) in fields.iter().enumerate() {
+                    let name = &field.text;
                     if m.insert(name.to_ascii_lowercase(), i).is_some() {
                         s.errors.push(ParseError {
                             line: lineno,
-                            col: fields[i].0,
-                            len: name.len().max(1),
+                            col: field.span.0,
+                            len: field.span.1,
                             msg: format!("duplicate column `{}` in header", name),
                         });
                     }
@@ -116,22 +135,22 @@ pub fn parse_session(path: &str, text: &str) -> Session {
 
 fn parse_row(
     line: usize,
-    fields: &[(usize, String)],
+    fields: &[Field],
     cmap: &HashMap<String, usize>,
     line_len: usize,
 ) -> Result<Frame, Vec<ParseError>> {
     let mut errs = Vec::new();
     let mut spans = HashMap::new();
     for (name, &i) in cmap {
-        if let Some((start, text)) = fields.get(i) {
-            spans.insert(name.clone(), (*start, text.len().max(1)));
+        if let Some(field) = fields.get(i) {
+            spans.insert(name.clone(), field.span);
         }
     }
 
     let get = |name: &str| -> &str {
         cmap.get(name)
             .and_then(|&i| fields.get(i))
-            .map(|(_, t)| t.as_str())
+            .map(|field| field.text.as_str())
             .unwrap_or("")
     };
 
@@ -332,6 +351,40 @@ mod tests {
     fn quoted_fields() {
         let f = split_fields("\"a,b.fits\",light");
         assert_eq!(f.len(), 2);
-        assert_eq!(f[0].1, "a,b.fits");
+        assert_eq!(f[0].text, "a,b.fits");
+    }
+
+    #[test]
+    fn frame_spans_select_the_values_inside_quotes() {
+        let s = parse_session(
+            "t.csv",
+            "file,type,exp,gain\n\"a,b.fits\", light ,\"120\",100\n",
+        );
+        assert!(s.errors.is_empty());
+        let frame = &s.frames[0];
+        assert_eq!(frame.file, "a,b.fits");
+        for (name, value) in [
+            ("file", "a,b.fits"),
+            ("type", "light"),
+            ("exp", "120"),
+            ("gain", "100"),
+        ] {
+            let (start, len) = frame.span(name);
+            assert_eq!(&s.lines[1][start..start + len], value);
+        }
+    }
+
+    #[test]
+    fn quoted_errors_keep_source_byte_offsets() {
+        let s = parse_session(
+            "t.csv",
+            "file,type,exp,gain,filter, \"filter\"\n\"råw,ø.fits\",light,  \" zß \"  ,\"\",Ha,Ha\n",
+        );
+        let fields: Vec<_> = s
+            .errors
+            .iter()
+            .map(|e| &s.lines[e.line - 1][e.col..e.col + e.len])
+            .collect();
+        assert_eq!(fields, ["filter", "zß", "\""]);
     }
 }

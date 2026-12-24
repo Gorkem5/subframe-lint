@@ -98,7 +98,6 @@ See `examples/rig.toml` for all the knobs, `--list-rules` for the rule names.
 
 - Input is a CSV, not the FITS/XISF files themselves (#8). Export one from your capture software
   or a script that dumps headers.
-- Quoted CSV fields work but the carets can be a bit off (#21).
 - Duplicate detection compares file names as plain strings, so `a\b.fits` and `a/b.fits` are different.
 - Flat rotator angle is compared against the median of all lights of that filter, not per mosaic panel.
 - The thresholds are rules of thumb for cooled CMOS cameras, not science. Tune them.
