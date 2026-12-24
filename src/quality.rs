@@ -5,12 +5,34 @@ use crate::frame::{Frame, FrameType};
 use crate::lint::{error, frames_of, median, warn, Limits};
 use crate::parse::Session;
 
+/// groups lights by filter, and by target too when the list has more than one target
+/// (mosaic panels, two objects in one session). the string is the name used in messages
 fn by_filter<'a>(lights: &[&'a Frame]) -> Vec<(String, Vec<&'a Frame>)> {
-    let mut groups: Vec<(String, Vec<&Frame>)> = Vec::new();
+    let mut targets: Vec<String> = Vec::new();
     for l in lights {
-        match groups.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case(&l.filter)) {
-            Some((_, v)) => v.push(l),
-            None => groups.push((l.filter.clone(), vec![*l])),
+        let t = l.target.to_ascii_lowercase();
+        if !t.is_empty() && !targets.contains(&t) {
+            targets.push(t);
+        }
+    }
+    let multi = targets.len() > 1;
+
+    let mut groups: Vec<(String, Vec<&Frame>)> = Vec::new();
+    let mut keys: Vec<(String, String)> = Vec::new();
+    for l in lights {
+        let tkey = if multi { l.target.to_ascii_lowercase() } else { String::new() };
+        let fkey = l.filter.to_ascii_lowercase();
+        match keys.iter().position(|(t, f)| *t == tkey && *f == fkey) {
+            Some(i) => groups[i].1.push(l),
+            None => {
+                let name = if multi {
+                    format!("{} on {}", label(&l.filter), if l.target.is_empty() { "(no target)" } else { &l.target })
+                } else {
+                    l.filter.clone()
+                };
+                keys.push((tkey, fkey));
+                groups.push((name, vec![*l]));
+            }
         }
     }
     groups
@@ -209,6 +231,10 @@ fn check_gaps(lights: &[&Frame], lim: &Limits, out: &mut Vec<Diagnostic>) {
             // that's just the next night
             continue;
         }
+        if !a.target.eq_ignore_ascii_case(&b.target) {
+            // slewed to another target, a pause is expected
+            continue;
+        }
         let limit = (a.exp * lim.gap_factor).max(lim.gap_min_secs);
         if gap > limit {
             let mut d = warn(
@@ -338,6 +364,37 @@ mod tests {
         body.push_str("Ha_late.fits,light,Ha,300,120,40,-10,1,2026-10-03T23:30:00,2.4,1800\n");
         let d = run(&body);
         assert!(d.iter().any(|d| d.code == "W303"));
+    }
+
+    #[test]
+    fn targets_are_counted_separately() {
+        // 12 lights of M31 and 4 of M33 in the same filter
+        let mut body = String::new();
+        for i in 0..12 {
+            body.push_str(&format!(
+                "m31_{i}.fits,light,L,300,120,40,-10,1,2026-10-03T20:{:02}:00,2.4,1800,M31\n",
+                i * 5
+            ));
+        }
+        for i in 0..4 {
+            body.push_str(&format!(
+                "m33_{i}.fits,light,L,300,120,40,-10,1,2026-10-03T22:{:02}:00,2.4,1800,M33\n",
+                i * 5
+            ));
+        }
+        let s = parse_session("t.csv", &format!("{}{}", HDR.trim_end().to_string() + ",target\n", body));
+        assert!(s.errors.is_empty(), "{:?}", s.errors);
+        let mut out = Vec::new();
+        check_lights(&s, &Limits::default(), &mut out);
+        let few: Vec<_> = out.iter().filter(|d| d.code == "W307").collect();
+        assert_eq!(few.len(), 1);
+        assert!(few[0].message.contains("L on M33"), "{}", few[0].message);
+    }
+
+    #[test]
+    fn single_target_keeps_plain_names() {
+        let d = run(&lights(4, "Ha", 2.4, 1800));
+        assert!(d[0].message.ends_with("filter Ha"), "{}", d[0].message);
     }
 
     #[test]
