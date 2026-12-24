@@ -80,6 +80,25 @@ fn bad_usage() {
 }
 
 #[test]
+fn json_output() {
+    let out = bin()
+        .args(["--format", "json"])
+        .arg(example("pelican-narrowband.csv"))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let s = String::from_utf8_lossy(&out.stdout);
+    assert!(s.starts_with("{\n"));
+    assert!(s.contains("\"code\": \"E101\""));
+    assert!(s.contains("\"summary\": {\"errors\": 3"));
+    // no human readable output mixed in
+    assert!(!s.contains("-->"));
+    // poor man's validity check, there is no json parser in the deps
+    assert_eq!(s.matches('{').count(), s.matches('}').count());
+    assert_eq!(s.matches('[').count(), s.matches(']').count());
+}
+
+#[test]
 fn list_rules() {
     let out = bin().arg("--list-rules").output().unwrap();
     let s = String::from_utf8_lossy(&out.stdout);

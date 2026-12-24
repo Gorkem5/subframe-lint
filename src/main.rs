@@ -2,6 +2,7 @@ mod calib;
 mod config;
 mod diag;
 mod frame;
+mod json;
 mod lint;
 mod parse;
 mod quality;
@@ -22,6 +23,7 @@ options:
                       (default: subframe-lint.toml next to the csv or in the current dir)
   --allow <rule>      silence a rule, by code (W203) or name (flat-level). repeatable
   --deny-warnings     exit with 1 if there are any warnings
+  --format <text|json>  output format (default text)
   --no-color          never use colour
   --list-rules        print all rules and exit
   -h, --help          this text
@@ -37,6 +39,7 @@ struct Args {
     deny_warnings: bool,
     no_color: bool,
     list_rules: bool,
+    json: bool,
 }
 
 fn die(msg: &str) -> ! {
@@ -52,6 +55,7 @@ fn parse_args() -> Args {
         deny_warnings: false,
         no_color: false,
         list_rules: false,
+        json: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -75,6 +79,11 @@ fn parse_args() -> Args {
                 }
                 a.allow.push(r);
             }
+            "--format" => match it.next().as_deref() {
+                Some("json") => a.json = true,
+                Some("text") => a.json = false,
+                _ => die("--format takes `text` or `json`"),
+            },
             "--deny-warnings" => a.deny_warnings = true,
             "--no-color" => a.no_color = true,
             "--list-rules" => a.list_rules = true,
@@ -153,10 +162,14 @@ fn main() {
     diags.retain(|d| !cfg.is_allowed(d.code, d.name));
     diags.sort_by_key(|d| d.line);
 
-    for d in &diags {
-        println!("{}", diag::render(d, &session, &st));
+    if args.json {
+        print!("{}", json::render(&diags, &session));
+    } else {
+        for d in &diags {
+            println!("{}", diag::render(d, &session, &st));
+        }
+        print!("{}", diag::summary(&diags, &st));
     }
-    print!("{}", diag::summary(&diags, &st));
 
     let has_err = diags.iter().any(|d| d.severity == Severity::Error);
     if has_err || (cfg.deny_warnings && !diags.is_empty()) {
