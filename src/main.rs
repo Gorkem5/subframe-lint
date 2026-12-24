@@ -1,7 +1,11 @@
+mod diag;
 mod frame;
 mod parse;
 
+use std::io::IsTerminal;
 use std::process;
+
+use diag::{Diagnostic, Style};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -17,9 +21,19 @@ fn main() {
             process::exit(2);
         }
     };
+
+    let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+    let st = Style { color };
+
     let session = parse::parse_session(path, &text);
-    for e in &session.errors {
-        println!("{}:{}:{}: {}", path, e.line, e.col + 1, e.msg);
+    let mut diags: Vec<Diagnostic> = session.errors.iter().map(Diagnostic::from_parse_error).collect();
+    diags.sort_by_key(|d| d.line);
+
+    for d in &diags {
+        println!("{}", diag::render(d, &session, &st));
     }
-    println!("{} frames, {} errors", session.frames.len(), session.errors.len());
+    print!("{}", diag::summary(&diags, &st));
+    if diags.iter().any(|d| d.severity == diag::Severity::Error) {
+        process::exit(1);
+    }
 }
