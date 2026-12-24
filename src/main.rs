@@ -1,5 +1,7 @@
+mod calib;
 mod diag;
 mod frame;
+mod lint;
 mod parse;
 
 use std::io::IsTerminal;
@@ -27,6 +29,7 @@ fn main() {
 
     let session = parse::parse_session(path, &text);
     let mut diags: Vec<Diagnostic> = session.errors.iter().map(Diagnostic::from_parse_error).collect();
+    diags.extend(lint::run(&session, &lint::Limits::default()));
     diags.sort_by_key(|d| d.line);
 
     for d in &diags {
