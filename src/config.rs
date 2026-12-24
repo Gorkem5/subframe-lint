@@ -74,6 +74,9 @@ impl Config {
                             if !is_known_rule(a) {
                                 return Err(here(format!("unknown rule `{}` in allow list", a)));
                             }
+                            if a.eq_ignore_ascii_case("E001") || a.eq_ignore_ascii_case("parse-error") {
+                                return Err(here("parse errors can't be allowed, fix the csv".to_string()));
+                            }
                         }
                     }
                     "deny_warnings" => {
@@ -88,12 +91,14 @@ impl Config {
                 _ => return Err(here("key outside of a section".into())),
             }
         }
+        cfg.limits.validate().map_err(|e| format!("{}: {}", path, e))?;
         Ok(cfg)
     }
 }
 
 fn strip_comment(s: &str) -> &str {
-    // good enough, we have no strings with # in them
+    // good enough, we have no strings with # in them. this would cut a quoted '#' too
+    // (FIXME if a rule name or something ever contains one)
     match s.find('#') {
         Some(i) => &s[..i],
         None => s,
@@ -121,6 +126,40 @@ fn parse_str_array(v: &str) -> Result<Vec<String>, String> {
 }
 
 impl Limits {
+    pub fn validate(&self) -> Result<(), String> {
+        if !(self.adu_full_scale > 0.0) {
+            return Err("adu_full_scale must be positive".to_string());
+        }
+        if !(0.0..=1.0).contains(&self.flat_adu_min) || !(0.0..=1.0).contains(&self.flat_adu_max) {
+            return Err("flat_adu_min and flat_adu_max are fractions between 0 and 1".to_string());
+        }
+        if self.flat_adu_min >= self.flat_adu_max {
+            return Err(format!(
+                "flat_adu_min ({}) has to be lower than flat_adu_max ({})",
+                self.flat_adu_min, self.flat_adu_max
+            ));
+        }
+        let nonneg = [
+            ("dark_temp_tol", self.dark_temp_tol),
+            ("flat_rot_tol", self.flat_rot_tol),
+            ("temp_spread", self.temp_spread),
+            ("gap_min_secs", self.gap_min_secs),
+            ("new_night_gap", self.new_night_gap),
+        ];
+        for (name, v) in nonneg {
+            if v < 0.0 || v.is_nan() {
+                return Err(format!("{} can't be negative", name));
+            }
+        }
+        if !(self.hfr_factor > 1.0) {
+            return Err("hfr_factor has to be bigger than 1".to_string());
+        }
+        if !(self.stars_ratio > 0.0 && self.stars_ratio < 1.0) {
+            return Err("stars_ratio has to be between 0 and 1".to_string());
+        }
+        Ok(())
+    }
+
     pub fn set(&mut self, key: &str, val: &str) -> Result<(), String> {
         let f = || val.parse::<f64>().map_err(|_| format!("`{}` is not a number (for {})", val, key));
         let n = || val.parse::<usize>().map_err(|_| format!("`{}` is not a whole number (for {})", val, key));
@@ -172,6 +211,20 @@ mod tests {
         assert!(e.contains("unknown rule"));
         let e = Config::parse("[extra]\n", "x.toml").unwrap_err();
         assert!(e.contains("unknown section"));
+    }
+
+    #[test]
+    fn validation() {
+        let e = Config::parse("[limits]\nflat_adu_min = 0.9\n", "x.toml").unwrap_err();
+        assert!(e.contains("lower than flat_adu_max"), "{}", e);
+        let e = Config::parse("[limits]\nadu_full_scale = 0\n", "x.toml").unwrap_err();
+        assert!(e.contains("positive"));
+        let e = Config::parse("[limits]\ndark_temp_tol = -1\n", "x.toml").unwrap_err();
+        assert!(e.contains("negative"));
+        let e = Config::parse("[rules]\nallow = [\"E001\"]\n", "x.toml").unwrap_err();
+        assert!(e.contains("can't be allowed"));
+        // 14-bit scaled camera is fine
+        assert!(Config::parse("[limits]\nadu_full_scale = 16383\n", "x.toml").is_ok());
     }
 
     #[test]
