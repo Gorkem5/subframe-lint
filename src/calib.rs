@@ -135,6 +135,175 @@ pub fn check_darks(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
     }
 }
 
+fn same_filter(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+
+fn angle_diff(a: f64, b: f64) -> f64 {
+    let d = (a - b).abs() % 360.0;
+    if d > 180.0 {
+        360.0 - d
+    } else {
+        d
+    }
+}
+
+fn filter_label(f: &str) -> String {
+    if f.is_empty() {
+        "(no filter)".to_string()
+    } else {
+        f.to_string()
+    }
+}
+
+pub fn check_flats(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
+    let lights = frames_of(session, FrameType::Light);
+    let flats = frames_of(session, FrameType::Flat);
+
+    // distinct filters used by lights (case-insensitive), first seen order
+    let mut filters: Vec<&str> = Vec::new();
+    for l in &lights {
+        if !filters.iter().any(|f| same_filter(f, &l.filter)) {
+            filters.push(&l.filter);
+        }
+    }
+
+    for filt in filters {
+        let ls: Vec<&&Frame> = lights.iter().filter(|l| same_filter(&l.filter, filt)).collect();
+        let fs: Vec<&&Frame> = flats.iter().filter(|f| same_filter(&f.filter, filt)).collect();
+        let first = ls[0];
+
+        if fs.is_empty() {
+            let mut d = error(
+                "E201",
+                "missing-flats",
+                first,
+                "filter",
+                format!("no flats for filter {} ({} lights)", filter_label(filt), ls.len()),
+            );
+            d.label = "lights use this filter".to_string();
+            let mut have: Vec<String> = Vec::new();
+            for f in &flats {
+                let l = filter_label(&f.filter);
+                if !have.contains(&l) {
+                    have.push(l);
+                }
+            }
+            if flats.is_empty() {
+                d.notes.push("there are no flat frames in the list at all".to_string());
+            } else {
+                d.notes.push(format!("flats exist for: {}", have.join(", ")));
+            }
+            d.help = Some("flats are per filter, dust and vignetting look different through every filter".to_string());
+            out.push(d);
+            continue;
+        }
+
+        if fs.len() < lim.min_flats {
+            let mut d = warn(
+                "W204",
+                "few-flats",
+                fs[0],
+                "file",
+                format!("only {} flats for filter {} ({} wanted)", fs.len(), filter_label(filt), lim.min_flats),
+            );
+            d.label = "first of them".to_string();
+            out.push(d);
+        }
+
+        // rotator angle, only if both sides have it
+        let lr: Vec<f64> = ls.iter().filter_map(|f| f.rot).collect();
+        let fr: Vec<f64> = fs.iter().filter_map(|f| f.rot).collect();
+        if !lr.is_empty() && !fr.is_empty() {
+            let (a, b) = (median(&lr), median(&fr));
+            if angle_diff(a, b) > lim.flat_rot_tol {
+                let mut d = warn(
+                    "W202",
+                    "flat-rotation",
+                    fs[0],
+                    "rot",
+                    format!(
+                        "flats for {} were shot at {:.1}° but the lights at {:.1}°",
+                        filter_label(filt),
+                        b,
+                        a
+                    ),
+                );
+                d.label = "flat rotator angle".to_string();
+                d.notes.push("dust shadows rotate with the camera, a different angle means they won't divide out".to_string());
+                d.help = Some(format!("shoot new flats with the rotator at {:.1}°", a));
+                out.push(d);
+            }
+        }
+
+        // brightness
+        let adus: Vec<f64> = fs.iter().filter_map(|f| f.adu).collect();
+        if !adus.is_empty() {
+            let m = median(&adus);
+            let frac = m / 65535.0;
+            if frac < lim.flat_adu_min || frac > lim.flat_adu_max {
+                let mut d = warn(
+                    "W203",
+                    "flat-level",
+                    fs[0],
+                    "adu",
+                    format!("flats for {} have a median level of {:.0} ADU ({:.0}% of full scale)", filter_label(filt), m, frac * 100.0),
+                );
+                d.label = "median of these flats".to_string();
+                if frac > lim.flat_adu_max {
+                    d.notes.push("bright flats start to leave the linear range of the sensor".to_string());
+                    d.help = Some("shorten the flat exposure or dim the panel, aim for 30-50%".to_string());
+                } else {
+                    d.notes.push("dim flats are noisy and you need many more of them".to_string());
+                    d.help = Some("lengthen the flat exposure, aim for 30-50%".to_string());
+                }
+                out.push(d);
+            }
+        }
+    }
+}
+
+pub fn check_bias(session: &Session, lim: &Limits, out: &mut Vec<Diagnostic>) {
+    let flats = frames_of(session, FrameType::Flat);
+    let bias = frames_of(session, FrameType::Bias);
+    let dflats = frames_of(session, FrameType::DarkFlat);
+    if flats.is_empty() {
+        return;
+    }
+
+    // every flat setup wants either bias or dark flats with the same gain/offset/bin
+    let first = flats[0];
+    let has_bias = bias
+        .iter()
+        .any(|b| b.gain == first.gain && b.offset == first.offset && b.bin == first.bin);
+    let has_df = dflats.iter().any(|d| {
+        d.gain == first.gain && d.offset == first.offset && d.bin == first.bin && same_exp(d.exp, first.exp)
+    });
+    if !has_bias && !has_df {
+        let mut d = warn(
+            "W205",
+            "no-flat-calibration",
+            first,
+            "file",
+            format!("nothing to calibrate the flats with at gain {} offset {}", first.gain, first.offset),
+        );
+        d.label = "first flat".to_string();
+        d.notes.push("no bias, and no dark flats at the same exposure".to_string());
+        d.help = Some(format!("shoot ~{} bias frames (shortest exposure) or dark flats", lim.min_bias));
+        out.push(d);
+    } else if has_bias && !has_df && bias.len() < lim.min_bias {
+        let mut d = warn(
+            "W206",
+            "few-bias",
+            bias[0],
+            "file",
+            format!("only {} bias frames ({} wanted)", bias.len(), lim.min_bias),
+        );
+        d.label = "first bias".to_string();
+        out.push(d);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,5 +375,85 @@ mod tests {
         let d = run(&body);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].code, "W103");
+    }
+
+    fn run_flats(body: &str) -> Vec<Diagnostic> {
+        let s = session_full(body);
+        let mut out = Vec::new();
+        check_flats(&s, &Limits::default(), &mut out);
+        out
+    }
+
+    #[test]
+    fn flats_ok_case_insensitive() {
+        let body = frows("light", 10, "Ha", 300.0, 82.0, 0) + &frows("flat", 20, "ha", 3.0, 82.0, 31000);
+        assert!(run_flats(&body).is_empty());
+    }
+
+    #[test]
+    fn missing_flats_for_one_filter() {
+        let body = frows("light", 10, "Ha", 300.0, 82.0, 0)
+            + &frows("light", 4, "SII", 300.0, 82.0, 0)
+            + &frows("flat", 20, "Ha", 3.0, 82.0, 31000);
+        let d = run_flats(&body);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d[0].code, "E201");
+        assert!(d[0].message.contains("SII"));
+        assert!(d[0].notes[0].contains("Ha"));
+    }
+
+    #[test]
+    fn flat_rotation() {
+        let body = frows("light", 10, "Ha", 300.0, 85.5, 0) + &frows("flat", 20, "Ha", 3.0, 82.0, 31000);
+        let d = run_flats(&body);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d[0].code, "W202");
+    }
+
+    #[test]
+    fn rotation_wraps_around() {
+        assert!(angle_diff(359.0, 1.0) < 2.5);
+        assert!(angle_diff(10.0, 350.0) < 20.1);
+    }
+
+    #[test]
+    fn flat_levels() {
+        let bright = frows("light", 5, "OIII", 300.0, 82.0, 0) + &frows("flat", 20, "OIII", 6.0, 82.0, 52000);
+        assert_eq!(run_flats(&bright)[0].code, "W203");
+        let dim = frows("light", 5, "OIII", 300.0, 82.0, 0) + &frows("flat", 20, "OIII", 6.0, 82.0, 6000);
+        let d = run_flats(&dim);
+        assert_eq!(d[0].code, "W203");
+        assert!(d[0].help.as_ref().unwrap().contains("lengthen"));
+    }
+
+    #[test]
+    fn few_flats() {
+        let body = frows("light", 5, "Ha", 300.0, 82.0, 0) + &frows("flat", 6, "Ha", 3.0, 82.0, 31000);
+        assert_eq!(run_flats(&body)[0].code, "W204");
+    }
+
+    fn run_bias(body: &str) -> Vec<Diagnostic> {
+        let s = session(body);
+        let mut out = Vec::new();
+        check_bias(&s, &Limits::default(), &mut out);
+        out
+    }
+
+    #[test]
+    fn bias_checks() {
+        let flats = rows("flat", 20, "Ha", 3.0, 120, 40, -10.0, 1);
+        assert_eq!(run_bias(&flats)[0].code, "W205");
+        let few = flats.clone() + &rows("bias", 10, "", 0.0, 120, 40, -10.0, 1);
+        assert_eq!(run_bias(&few)[0].code, "W206");
+        let ok = flats.clone() + &rows("bias", 30, "", 0.0, 120, 40, -10.0, 1);
+        assert!(run_bias(&ok).is_empty());
+        let df = flats + &rows("darkflat", 20, "", 3.0, 120, 40, -10.0, 1);
+        assert!(run_bias(&df).is_empty());
+    }
+
+    #[test]
+    fn bias_with_other_gain_does_not_count() {
+        let body = rows("flat", 20, "Ha", 3.0, 120, 40, -10.0, 1) + &rows("bias", 30, "", 0.0, 100, 40, -10.0, 1);
+        assert_eq!(run_bias(&body)[0].code, "W205");
     }
 }

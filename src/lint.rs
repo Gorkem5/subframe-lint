@@ -7,6 +7,13 @@ use crate::parse::Session;
 pub struct Limits {
     pub dark_temp_tol: f64,
     pub min_darks: usize,
+    pub min_flats: usize,
+    pub min_bias: usize,
+    /// degrees
+    pub flat_rot_tol: f64,
+    /// fractions of full scale (65535)
+    pub flat_adu_min: f64,
+    pub flat_adu_max: f64,
 }
 
 impl Default for Limits {
@@ -14,6 +21,11 @@ impl Default for Limits {
         Limits {
             dark_temp_tol: 2.0,
             min_darks: 15,
+            min_flats: 15,
+            min_bias: 20,
+            flat_rot_tol: 2.0,
+            flat_adu_min: 0.20,
+            flat_adu_max: 0.70,
         }
     }
 }
@@ -21,6 +33,8 @@ impl Default for Limits {
 pub fn run(session: &Session, lim: &Limits) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     crate::calib::check_darks(session, lim, &mut out);
+    crate::calib::check_flats(session, lim, &mut out);
+    crate::calib::check_bias(session, lim, &mut out);
     out.sort_by_key(|d| d.line);
     out
 }
@@ -78,6 +92,25 @@ pub mod testutil {
                 i % 60
             ));
         }
+        s
+    }
+
+    /// same but with rot and adu columns, use with session_full
+    pub fn frows(kind: &str, n: usize, filter: &str, exp: f64, rot: f64, adu: i32) -> String {
+        let mut s = String::new();
+        for i in 0..n {
+            s.push_str(&format!(
+                "{kind}_{filter}_{i}.fits,{kind},{filter},{exp},120,40,-10,1,2026-10-03T20:{:02}:00,{rot},{adu}\n",
+                i % 60
+            ));
+        }
+        s
+    }
+
+    pub fn session_full(body: &str) -> Session {
+        let txt = format!("file,type,filter,exp,gain,offset,temp,bin,time,rot,adu\n{}", body);
+        let s = parse_session("t.csv", &txt);
+        assert!(s.errors.is_empty(), "{:?}", s.errors);
         s
     }
 
